@@ -4,6 +4,18 @@
 
 这是受《明日方舟》卡尔顿启发的非官方桌面伙伴，使用C#和WPF实现。它作为独立透明窗口运行，读取本机Codex桌面端的状态。无需修改Codex安装文件。
 
+## 下载即用
+
+**[下载Windows x64便携版](https://github.com/coffeefly87-wq/smart-assistant-kalton-arknights/releases/latest/download/Kalton-Windows-x64.zip)** · [查看版本说明和SHA-256校验值](https://github.com/coffeefly87-wq/smart-assistant-kalton-arknights/releases/latest)
+
+1. 下载`Kalton-Windows-x64.zip`，右键选择“全部解压”。GitHub列出的两个“Source code”文件是开发用源码。
+2. 打开解压后的`Kalton`文件夹，双击带卡尔顿图标的**`Kalton.exe`**。卡尔顿会出现在桌面右下角。
+3. 打开Codex桌面端即可联动。右键卡尔顿可以预览动作、打开专注模式或选择“随Codex启动和退出”。
+
+便携版内置角色动画，无需Python、原始GIF或管理员权限。适用于安装了.NET Framework 4.8的64位Windows 10/11。请将三个程序保留在同一目录，两个辅助程序无需手动启动。等待授权提醒需另行[配置钩子](#可选联动)。
+
+程序未使用代码签名证书。请从本仓库的Releases下载，核对校验值。更新前先从右键菜单退出旧版，如果已开启自动联动，先关闭该选项，换好文件后再按需开启。
+
 ## 从源码运行
 
 准备64位Windows、.NET Framework 4.8、Windows PowerShell和64位Python 3.13。编译脚本使用Windows自带的Framework64编译器和WPF程序集。请在仓库根目录打开PowerShell。
@@ -27,6 +39,8 @@ Start-Process .\work\live\Kalton.exe
 ```
 
 只改了C#代码时，去掉`-RegenerateMotion`即可复用动画缓存。分发或移动构建结果时，将`Kalton.exe`、`KaltonLink.exe`和`KaltonNotice.exe`放在同一目录。主程序一次只运行一个实例。
+
+编译完成后，运行`python work/portable.py`可在`outputs`目录生成当前素材对应的便携包和SHA-256校验文件。
 
 ## 怎么互动
 
@@ -89,4 +103,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\work\restore\budget.ps1
 
 ## 许可
 
-本仓库的程序代码、构建工具和几何测试图生成脚本采用[MIT许可证](LICENSE)。角色、游戏名称及第三方美术素材的权利归各自权利人所有。仓库未附原始GIF、卡尔顿动画缓存或包含这些画面的可执行文件。本项目与鹰角网络、OpenAI均无官方关联。
+本仓库的程序代码、构建工具和几何测试图生成脚本采用[MIT许可证](LICENSE)。源码中未附原始GIF和角色动画缓存。Releases中的卡尔顿便携版内置运行所需的动画，角色、游戏名称及第三方美术素材的权利归各自权利人所有，不在代码许可范围内。本项目与鹰角网络、OpenAI均无官方关联。
