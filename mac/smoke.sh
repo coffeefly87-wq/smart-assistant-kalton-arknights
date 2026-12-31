@@ -8,7 +8,7 @@ binary="$app/Contents/MacOS/Kalton"
 ditto -x -k outputs/Kalton-macOS-Universal.zip "$stage"
 test -x "$binary"
 xcrun lipo -info "$binary"
-xcrun lipo -verify_arch x86_64 arm64 "$binary"
+xcrun lipo "$binary" -verify_arch x86_64 arm64
 codesign --verify --deep --strict --all-architectures --verbose "$app"
 export CODEX_HOME="$stage/empty"
 mkdir -p "$CODEX_HOME" outputs/preview

@@ -62,14 +62,20 @@ private struct Kalton {
     }
 }
 
+// All SQLite and session reads stay off the display thread. Only value
+// snapshots cross the actor boundary, never the mutable log cursors.
+private actor Feed {
+    private let meter = Meter()
+    func poll() -> Snapshot { meter.poll() }
+}
+
 @MainActor
 private final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let pet: PetView
     private let panel = NSPanel(contentRect: PetView.canvas, styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
     private let prefs = UserDefaults.standard
-    private let queue = DispatchQueue(label: "kalton.feed", qos: .utility)
-    private let meter = Meter()
+    private let feed = Feed()
     private var status: NSStatusItem?
     private var timer: Timer?
     private var displayClock: AnyObject?
@@ -117,14 +123,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func readFeed() {
-        let source = meter
-        queue.async { [weak self] in
-            let value = source.poll()
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.pet.apply(value, at: self.pet.now)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) { [weak self] in self?.readFeed() }
-            }
+        Task { [weak self] in
+            guard let self = self else { return }
+            let value = await self.feed.poll()
+            self.pet.apply(value, at: self.pet.now)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) { [weak self] in self?.readFeed() }
         }
     }
 
@@ -268,6 +271,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         try sample("nap", 0.6)
+        precondition(pet.interactivePoint(CGPoint(x:112,y:252)))
         precondition((70...148).contains { pet.thread(at: CGPoint(x:96, y:$0)) == a })
         precondition(pet.interactivePoint(CGPoint(x:112,y:392)))
         precondition(!pet.interactivePoint(.zero))

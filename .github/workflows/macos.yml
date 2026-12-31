@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   universal:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
@@ -25,7 +25,7 @@ jobs:
       - name: Run macOS tests
         run: bash mac/test.sh
 
-      - name: Check the unpacked app on Intel
+      - name: Check the unpacked app on Apple silicon
         run: bash mac/smoke.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -39,9 +39,9 @@ jobs:
           name: mac-preview
           path: outputs/preview/*.png
 
-  apple-silicon:
+  intel:
     needs: universal
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
@@ -51,7 +51,7 @@ jobs:
         with:
           name: mac-release
           path: outputs
-      - name: Check the same archive on Apple silicon
+      - name: Check the same archive on Intel
         run: bash mac/smoke.sh
       - name: Test the packaged frames and state transitions natively
         run: |
