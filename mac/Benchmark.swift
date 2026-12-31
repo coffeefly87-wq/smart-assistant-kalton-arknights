@@ -1,7 +1,8 @@
 import AppKit
 
 // Render the same synthetic 120 Hz timeline with two complete builds.
-// CPU time per displayed frame is not wall-clock FPS or system CPU usage.
+// Force a complete raster each time. displayIfNeeded() alone can defer the
+// actual drawing until a future run loop pass on layer-backed windows.
 @main
 struct Benchmark {
     @MainActor static func main() throws {
@@ -19,6 +20,18 @@ struct Benchmark {
         panel.orderFrontRegardless()
         let data = Snapshot(stars: threads, five: 76, week: 51, available: true)
         view.apply(data, at: 0)
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            throw MotionError.pixels
+        }
+        // Ensure this test genuinely renders different frames before timing it.
+        var first = Data()
+        for step in 0...1 {
+            view.tick(at: Double(step)*0.6, interactive:false)
+            view.cacheDisplay(in:view.bounds,to:bitmap)
+            guard let png = bitmap.representation(using:.png,properties:[:]),
+                  png.count > 4000 && png != first else { throw MotionError.pixels }
+            first = png
+        }
         var times = [Double]()
         for pass in 0...3 {
             var count = 0
@@ -26,13 +39,11 @@ struct Benchmark {
             for k in 0..<600 {
                 autoreleasepool {
                     let i = pass*600+k
-                    let t = Double(i)/120
+                    let t = 0.61+Double(i)/120
                     if i%102 == 0 { view.apply(data, at:t) }
                     view.tick(at:t, interactive:false)
-                    if view.needsDisplay {
-                        view.displayIfNeeded()
-                        count += 1
-                    }
+                    view.cacheDisplay(in:view.bounds, to:bitmap)
+                    count += 1
                 }
             }
             let elapsed = Double(clock()-start) * 1000000 / Double(CLOCKS_PER_SEC)
