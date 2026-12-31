@@ -29,6 +29,7 @@ struct KaltonTests {
         precondition(abs(bank.floorAt(0) - bank.floorAt(1)) < 0.001)
         precondition(abs(bank.floorAt(0.5)-178) < 0.001)
         print("PASS all \(count) frames, hit targets, loop and landing seams")
+        checkLayout(bank)
         try testMeter()
         print("PASS activity, quota and notice fixtures")
         try testFollow()
@@ -36,4 +37,36 @@ struct KaltonTests {
         try testAnimator()
         print("PASS animation and interaction timelines")
     }
+}
+
+
+private func checkLayout(_ bank: MotionBank) {
+    var layout = Overlay()
+    var minGap = 1000.0
+    var time = 0.0
+    for frames in bank.clips {
+        for f in frames {
+            time += 1/120.0
+            let top = Overlay.base + Double(f.top)
+            layout.advance(head: top, at: time)
+            for n in [1,2,6,7,12] {
+                let box = layout.badge(n, width: 136)
+                precondition(Overlay.canvas.contains(box))
+                var hit = [CGRect]()
+                for i in 0..<n {
+                    let p = layout.star(i,count:n,at:time)
+                    let r = layout.target/2
+                    let target = CGRect(x:p.x-r, y:p.y-r, width:r*2, height:r*2)
+                    precondition(Overlay.canvas.contains(target))
+                    precondition(!hit.contains { $0.intersects(target) })
+                    hit.append(target)
+                    minGap = min(minGap, top-p.y-14)
+                    precondition(p.y-14-box.maxY >= 8)
+                }
+            }
+        }
+    }
+    precondition(minGap >= 14)
+    precondition(layout.panel(1).maxY == layout.panel(2).maxY)
+    print("PASS 6124 overlay poses, 1/2/6/7/12 stars; minimum head gap \(minGap)")
 }

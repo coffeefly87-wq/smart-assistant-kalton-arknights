@@ -14,7 +14,7 @@ cp mac/*.watch.plist "$contents/Library/LaunchAgents/"
 cp outputs/mac-build/{Kalton.icns,motion.dat,stars.dat} LICENSE "$contents/Resources/"
 for arch in arm64 x86_64; do
   xcrun swiftc -swift-version 5 -O -parse-as-library -target "$arch-apple-macosx13.0" \
-    -import-objc-header mac/Inflate.h mac/{Animator,Follow,Meter,Motion,PetView,App}.swift \
+    -import-objc-header mac/Inflate.h mac/{Animator,Follow,Meter,Motion,Overlay,PetView,App}.swift \
     -framework AppKit -framework QuartzCore -framework ServiceManagement -lz -lsqlite3 \
     -o "$stage/Kalton-$arch"
 done

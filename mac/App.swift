@@ -271,22 +271,29 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         try sample("nap", 0.6)
-        precondition(pet.interactivePoint(CGPoint(x:112,y:252)))
-        precondition((70...148).contains { pet.thread(at: CGPoint(x:96, y:$0)) == a })
-        precondition(pet.interactivePoint(CGPoint(x:112,y:392)))
+        precondition(pet.interactivePoint(CGPoint(x:124,y:356)))
+        precondition((185...255).contains { pet.thread(at: CGPoint(x:108, y:$0)) == a })
+        precondition(pet.interactivePoint(CGPoint(x:124,y:470)))
         precondition(!pet.interactivePoint(.zero))
         s.five = nil
         s.waiting = [b]
         pet.apply(s,at:t)
         try sample("notice", 1.06)
-        precondition(!pet.interactivePoint(CGPoint(x:112,y:392)))
-        precondition((34...110).contains { pet.thread(at: CGPoint(x:112, y:$0)) == b })
+        precondition(!pet.interactivePoint(CGPoint(x:124,y:470)))
+        precondition((150...214).contains { pet.thread(at: CGPoint(x:124, y:$0)) == b })
         s.waiting = []
         s.tasks = 3
         pet.apply(s,at:t)
         try sample("busy", 1.25)
         pet.animator.preview(8, at:t)
         try sample("heart", 1.15)
+        s.stars = (0..<12).map { PetThread(id: UUID().uuidString, title: String($0)) }
+        s.waiting = s.stars
+        s.five = 100
+        s.week = 100
+        pet.apply(s,at:t)
+        try sample("crowded", 1.8)
+        precondition(pet.interactivePoint(CGPoint(x:124, y:505)))
         let menu = NSMenu()
         fill(menu)
         precondition(menu.items.count >= 12)

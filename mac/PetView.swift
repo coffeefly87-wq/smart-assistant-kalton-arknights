@@ -63,7 +63,7 @@ struct QuotaWatch {
 }
 
 final class PetView: NSView {
-    static let canvas = NSRect(x: 0, y: 0, width: 224, height: 416)
+    static let canvas = Overlay.canvas
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
     let animator = Animator()
@@ -77,10 +77,11 @@ final class PetView: NSView {
     private var stars = [PetThread]()
     private var quota = QuotaWatch()
     private var time = 0.0
+    private var layout = Overlay()
     private let start = ProcessInfo.processInfo.systemUptime
     var now: Double { ProcessInfo.processInfo.systemUptime - start }
     private var picture: NSImage?
-    private var imageRect = NSRect(x: 16, y: 101, width: 192, height: 244)
+    private var imageRect = NSRect(x: 28, y: 205, width: 192, height: 244)
     private var barRect = NSRect.zero
     private var targets = [(NSRect,PetThread)]()
     private var press: (mouse: NSPoint, origin: NSPoint, thread: PetThread?)?
@@ -138,10 +139,14 @@ final class PetView: NSView {
         animator.alert = alert
         let f = animator.frame(at: t)
         let pose = bank.pose(f.clip, f.t, fast: fast)
+        let oldY = layout.line
+        let head = Overlay.base + f.dy + Double(pose.foot)*(1-f.scale) + Double(pose.top)*f.scale
+        layout.advance(head: head, at: t)
         let last = current
         current = f
         if pose.offset != previousPose || f.dx != last?.dx || f.dy != last?.dy || f.scale != last?.scale ||
-           f.thread != last?.thread || prior != alert || (!stars.isEmpty && t >= nextPulse) {
+           f.thread != last?.thread || prior != alert ||
+           (oldY != layout.line && (!stars.isEmpty || alert > 0)) || (!stars.isEmpty && t >= nextPulse) {
             needsDisplay = true
             previousPose = pose.offset
             nextPulse = t + 1/30.0
@@ -153,7 +158,7 @@ final class PetView: NSView {
         dirtyRect.fill(using: .copy)
         guard let f = current else { return }
         let pose = bank.pose(f.clip, f.t, fast: fast)
-        let r = NSRect(x: 112+f.dx-96*f.scale, y: 101+f.dy+Double(pose.foot)*(1-f.scale),
+        let r = NSRect(x: Overlay.center+f.dx-96*f.scale, y: Overlay.base+f.dy+Double(pose.foot)*(1-f.scale),
                        width: 192*f.scale, height: 244*f.scale)
         imageRect = r
         picture = try? bank.image(pose, red: f.clip == 11 && quota.critical)
@@ -165,24 +170,23 @@ final class PetView: NSView {
                                                            tx: r.minX, ty: r.minY))
             targets.append((box.insetBy(dx: -3, dy: -3), PetThread(id: id, title: "")))
         }
-        let top = r.minY + Double(pose.top)*f.scale
-        let line = min(136, max(98, top-22))
         for (i, item) in stars.enumerated() {
-            let row = i/6, n = min(6,stars.count-row*6)
-            let x = Double(i%6) - Double(n-1)/2
             let phase = time*3.6 + Double(i)*1.67
-            let p = CGPoint(x: 112+32*x, y: line-Double(row)*31+1.45*x*x+1.4*sin(phase))
+            let p = layout.star(i, count: stars.count, at: time)
             sparkle(p, radius: 9.6+cos(phase)*0.95)
-            targets.append((NSRect(x: p.x-15, y: p.y-15, width: 30, height: 30), item))
+            let side = layout.target
+            targets.append((NSRect(x: p.x-side/2, y: p.y-side/2, width: side, height: side), item))
         }
         if alert > 0 {
-            let y = line - Double((stars.count+5)/6)*31
-            let box = NSRect(x: 51, y: y-15, width: 122, height: 30)
-            pill(box, navy)
             let item = alert == 9 ? snapshot.waiting.first : snapshot.failures.first
             let title = alert == 9 ? "等待授权 · \(snapshot.waiting.count)" :
-                (alert == 10 ? "任务失败 · \(snapshot.failures.count)" : "额度不足 \(quota.critical ? "10%" : "20%")")
-            label(title, CGPoint(x: 112, y: y), alert == 10 || (alert == 11 && quota.critical) ? rose : gold)
+                (alert == 10 ? "任务失败 · \(snapshot.failures.count)" : "额度剩余≤\(quota.critical ? 10 : 20)%")
+            let font = NSFont.monospacedDigitSystemFont(ofSize: layout.font, weight: .semibold)
+            let width = (title as NSString).size(withAttributes: [.font: font]).width
+            let box = layout.badge(stars.count, width: width)
+            pill(box, navy)
+            label(title, CGPoint(x: box.midX, y: box.midY),
+                  alert == 10 || (alert == 11 && quota.critical) ? rose : gold, size: layout.font)
             if let thread = item { targets.append((box,thread)) }
         }
         drawGauges()
@@ -195,15 +199,16 @@ final class PetView: NSView {
         if let v = snapshot.five { rows.append(("5小时",v,mint)) }
         if let v = snapshot.week { rows.append(("本周",v,violet)) }
         guard !rows.isEmpty else { return }
-        barRect = NSRect(x: 10, y: 350, width: 204, height: 10+rows.count*25)
-        pill(barRect, navy)
+        barRect = layout.panel(rows.count)
+        navy.setFill()
+        NSBezierPath(roundedRect: barRect, xRadius: 13, yRadius: 13).fill()
         for (i,row) in rows.enumerated() {
-            let y = 367.5 + 25*Double(i)
+            let y = barRect.minY + 17.5 + 25*Double(i)
             let v = max(0, min(100,row.1)), ink = v <= 10 ? rose : (v <= 20 ? gold : row.2)
-            label(row.0, CGPoint(x: 43, y: y), .white)
-            pill(NSRect(x: 68, y: y-4, width: 87, height: 8), .white.withAlphaComponent(0.18))
-            if v > 0 { pill(NSRect(x: 68, y: y-4, width: max(2,v*0.87), height: 8), ink) }
-            label("\(Int(v.rounded()))%", CGPoint(x: 181, y: y), ink)
+            label(row.0, CGPoint(x: 52, y: y), .white, size: layout.font)
+            pill(NSRect(x: 81, y: y-4, width: 87, height: 8), .white.withAlphaComponent(0.18))
+            if v > 0 { pill(NSRect(x: 81, y: y-4, width: max(2,v*0.87), height: 8), ink) }
+            label("\(Int(v.rounded()))%", CGPoint(x: 197, y: y), ink, size: layout.font)
         }
     }
 
