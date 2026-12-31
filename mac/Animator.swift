@@ -76,6 +76,14 @@ final class Animator {
     private var alertAt = -10.0
     private var successes: [Double] = []
     private var dragging = false
+    private var touched = false
+    private var tapReady = 0.0
+    private var nodPending = false
+    private var nodPhase = 0.0
+    private var nodRate = 1.0
+    private var dragPoint: CGPoint?
+    private var dragAt = -10.0
+    private var dragSpeed = 0.0
     private var pressAt = -10.0
     private var pressBase = 0.0
     private var look = 0.0
@@ -135,6 +143,8 @@ final class Animator {
     private func request(_ clip: Int, thread: String?, at now: Double) {
         stopRubbing()
         active(now)
+        tapReady = now
+        nodPending = false
         serial &+= 1
         requested = Cue(clip, .gesture, serial, thread)
     }
@@ -164,22 +174,48 @@ final class Animator {
         pressAt = now
         visibleThread = nil
     }
-    func tap(double: Bool, at now: Double) {
+    func touchDown(at now: Double) {
+        touched = true
         press(now)
+    }
+    private func usePress(_ now: Double) {
+        if !touched { press(now) }
+        touched = false
+    }
+    func tap(double: Bool, at now: Double) {
+        usePress(now)
         let pick = Int.random(in: 0..<4)
         let clip = double ? 5 : (pick == 0 ? 8 : (pick == 1 ? 13 : 3))
         request(clip, thread: nil, at: now)
+        // Press and wake immediately, but let a second click select the
+        // sway before a single-click jump or duet can take off.
+        if !double { tapReady = now + 0.16 }
     }
     func beginDrag(at now: Double) {
         guard !dragging else { return }
-        press(now)
+        usePress(now)
         dragging = true
+        nodPending = true
+        dragPoint = nil
+        dragSpeed = 0
+        dragAt = now
         requested = nil
         active(now)
         stopRubbing()
     }
+    func drag(to p: CGPoint, at now: Double) {
+        guard dragging else { return }
+        let dt = max(1.0/240, now-dragAt)
+        if let last = dragPoint {
+            let sample = min(1800,hypot(p.x-last.x,p.y-last.y)/dt)
+            dragSpeed += (sample-dragSpeed)*(1-exp(-dt*18))
+        }
+        dragPoint = p
+        dragAt = now
+    }
     func endDrag(at now: Double) {
         dragging = false
+        dragPoint = nil
         active(now)
     }
 
@@ -318,7 +354,7 @@ final class Animator {
         let distance = fraction < 1.0 / 288 ? 0 : 1 - fraction
         destination = (phase + distance).rounded()
         let raised = destination == 1
-        brake = distance == 0 ? 0 : 0.078 + distance * (0.327 - 0.022 * min(2, speed))
+        brake = distance == 0 ? 0 : 0.085 + distance * (0.419 - 0.052 * min(2, speed))
         let duration = max(raised ? 0.234 : 0.137, brake + (raised ? 0.118 : 0.012))
         landingHeight = footHeight
         landingX = shiftX
@@ -398,7 +434,7 @@ final class Animator {
         if id == 0 && next.clip != 0 { return join(.spin, planLanding(), false) }
         if id == 7 && gazeAmount > 0 { return join(.retract, 0.116, false) }
         if id == 2 && position > 0.05 && position < 0.99 {
-            return join(.nod, min(0.275, 0.51 * (1 - position)), false)
+            return join(.nod, min(0.31, 0.59 * (1 - position)/nodRate), false)
         }
         if now - previous <= 0.22 && position > 0.022 && position < 0.978 {
             let end = returnKey(id, position)
@@ -450,7 +486,7 @@ final class Animator {
             return Pose(15, (1 - u) / (1 - fraction))
         case .retract: return gazeArt(gazeAmount * (1 - ease(u)))
         case .nod:
-            let carry = u * (1 - u) * (1 - u) * b.duration / 0.48
+            let carry = u * (1 - u) * (1 - u) * b.duration * nodRate / 0.48
             return Pose(2, position + (1 - position) * ease(u) + carry)
         }
     }
@@ -464,8 +500,9 @@ final class Animator {
             alertAt = now
         }
         if blocked { stopRubbing() }
-        if dragging { return Cue(2, .drag) }
-        if let action = requested { return action }
+        if dragging || (nodPending && alert != 9) { return Cue(2, .drag) }
+        if alert == 9 { nodPending = false }
+        if let action = requested { return now < tapReady ? Self.neutral : action }
         if !focus && (9...11).contains(alert) {
             let age = now - alertAt
             if alert == 9 && tasks == 0 {
@@ -502,6 +539,7 @@ final class Animator {
             phase = 0; speed = 0; footHeight = 239; footVelocity = 0; shiftX = 0
         }
         if cue.clip == 7 { gazeAmount = 0 }
+        if cue.clip == 2 { nodPhase = 0; nodRate = 1 }
         if cue.mode == .rub { rubThrough = max(now + 0.54, rubThrough) }
         if cue.clip == 22 { yawned = true }
         if cue.clip == 12 { nextDream = now + Double.random(in: 38...56) }
@@ -512,6 +550,13 @@ final class Animator {
         switch id {
         case 0: return spin(age, dt)
         case 1: position = abs(1 - wrap(age / 1.26, 2))
+        case 2 where current.mode == .drag:
+            let motion = dragSpeed * exp(-max(0,now-dragAt-0.04)*10)
+            let targetRate = 0.84 + 0.56*motion/(motion+410)
+            nodRate += (targetRate-nodRate)*(1-exp(-dt*11))
+            nodPhase += min(age,dt)*nodRate/0.48
+            if nodPhase >= 0.32 { nodPending = false }
+            position = wrap(nodPhase)
         case 2: position = wrap(age / 0.48)
         case 7:
             if let p = gaze {
@@ -526,7 +571,8 @@ final class Animator {
         case 18:
             let old = position
             position = unit(rubPosition(age, now, dt))
-            leanSpeed = dt > 0 ? max(-1.6, min(1.6, (position - old) / dt)) : 0
+            let inside = old > 0.25 && old < 0.75 && position > 0.25 && position < 0.75
+            leanSpeed = inside && dt > 0 ? max(-1.6, min(1.6, (position - old) / dt)) : 0
             return rubArt(position)
         case 23, 24: position = wrap(age / length(id))
         default: position = unit(age / length(id))

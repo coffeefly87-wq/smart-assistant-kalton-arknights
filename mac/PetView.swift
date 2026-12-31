@@ -246,7 +246,9 @@ final class PetView: NSView {
     override func mouseDown(with event: NSEvent) {
         guard let window = window else { return }
         let p = convert(event.locationInWindow, from: nil)
-        press = (NSEvent.mouseLocation, window.frame.origin, thread(at: p))
+        let item = thread(at:p)
+        press = (NSEvent.mouseLocation, window.frame.origin, item)
+        if item == nil { animator.touchDown(at: now) }
     }
     override func mouseDragged(with event: NSEvent) {
         guard let down = press else { return }
@@ -256,7 +258,10 @@ final class PetView: NSView {
             dragging = true
             animator.beginDrag(at: now)
         }
-        if dragging { window?.setFrameOrigin(NSPoint(x: down.origin.x+dx, y: down.origin.y+dy)) }
+        if dragging {
+            animator.drag(to: mouse, at: now)
+            window?.setFrameOrigin(NSPoint(x: down.origin.x+dx, y: down.origin.y+dy))
+        }
     }
     override func mouseUp(with event: NSEvent) {
         guard let down = press else { return }

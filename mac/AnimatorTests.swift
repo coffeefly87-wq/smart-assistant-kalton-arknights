@@ -125,5 +125,48 @@ func testAnimator() throws {
         precondition(sample.contains { $0.clip == clip }, "preview missing clip \(clip)")
         precondition(sample.last?.clip == 1 && sample.allSatisfy { $0.thread == nil })
     }
+    // A quick drag can finish before the old rotation lands. The drag still
+    // warrants one complete nod, and must not look like a single tap.
+    for hz in [24, 60, 120, 144] {
+        let actor = Animator()
+        actor.tasks = 3
+        _ = frames(actor, from: 0, seconds: 1.0, hz: hz)
+        actor.touchDown(at: 1.01)
+        actor.beginDrag(at: 1.02)
+        actor.endDrag(at: 1.04)
+        let flick = frames(actor, from: 1.05, seconds: 1.6, hz: hz)
+        let nod = flick.filter { $0.clip == 2 }
+        precondition(!nod.isEmpty && nod.last!.t > 0.85 && flick.last!.clip == 0)
+        precondition(zip(nod, nod.dropFirst()).allSatisfy { pair in pair.1.t >= pair.0.t })
+        let click = Animator()
+        click.touchDown(at: 0)
+        precondition(click.frame(at:0.06).scale < 0.999)
+        click.tap(double:false,at:0.07)
+        let before = frames(click, from:0.07, seconds:0.1, hz:hz)
+        click.touchDown(at:0.18)
+        click.tap(double:true, at:0.20)
+        let after = frames(click, from:0.20, seconds:0.44, hz:hz)
+        precondition(!(before+after).contains { [3,8,13].contains($0.clip) })
+        precondition(after.last?.clip == 5)
+    }
+    func pace(_ velocity: Double) -> Double {
+        let actor = Animator()
+        actor.beginDrag(at:0)
+        var previous = 0.0, turns = 0.0
+        for i in 0...240 {
+            let t = Double(i)/120
+            actor.drag(to: CGPoint(x:t*velocity,y:0), at:t)
+            let f = actor.frame(at:t)
+            if f.clip == 2 {
+                let delta = f.t-previous
+                turns += delta < -0.5 ? 1+delta : delta
+                previous = f.t
+            }
+        }
+        return turns
+    }
+    let slow = pace(60), fast = pace(1200)
+    precondition(fast > slow * 1.2 && fast < slow * 1.6)
+    print("PASS drag tempo \(slow) -> \(fast), flick landing, immediate press and double click")
     print("PASS animator: spin, landing, gaze, drag, petting, rewards, focus, notices, sleep and previews")
 }
