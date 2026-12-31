@@ -1,0 +1,19 @@
+name: Compare v1.1.1 animation CPU on Intel
+on:
+  push:
+    branches: [macos-benchmark-111]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify published sources
+        run: git diff --exit-code v1.1.1 HEAD -- mac && uname -m
+      - run: bash mac/prepare.sh
+      - run: bash mac/benchmark.sh
