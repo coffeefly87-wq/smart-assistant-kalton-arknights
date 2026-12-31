@@ -29,6 +29,7 @@ final class MotionBank {
     static let width = 192, height = 244, byteCount = 192*244*4
     private let bytes: Data
     private let pictures = NSCache<NSNumber, NSImage>()
+    private var holdingNap = false
     private let colors = CGColorSpace(name: CGColorSpace.sRGB)!
     private(set) var clips = [[Pose]]()
     private var track = [Double](repeating: 0, count: 576)
@@ -123,6 +124,13 @@ final class MotionBank {
     }
 
     func image(_ pose: Pose, red: Bool) throws -> NSImage {
+        // Keep one complete 183-frame breathing cycle hot during sleep. Reset
+        // the budget on wake so unrelated actions do not retain this memory.
+        let sleeping = pose.offset >= clips[1][0].offset && pose.offset < clips[2][0].offset
+        if sleeping != holdingNap {
+            pictures.totalCostLimit = sleeping ? (clips[1].count + 4)*Self.byteCount : 18*1024*1024
+            holdingNap = sleeping
+        }
         let key = NSNumber(value: red ? -pose.offset : pose.offset)
         if let image = pictures.object(forKey: key) { return image }
         let pixels = try decode(pose, red: red)

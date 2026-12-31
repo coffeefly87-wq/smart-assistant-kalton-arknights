@@ -50,7 +50,10 @@ private struct Kalton {
             let desktop = Desktop(bank: bank)
             if verify {
                 app.finishLaunching()
-                try desktop.check()
+                for size in [1.0, 0.65, 0.8] {
+                    let test = size == 1 ? desktop : Desktop(bank: bank)
+                    try test.check(scale: size)
+                }
                 return
             }
             app.delegate = desktop
@@ -133,7 +136,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func place(reset: Bool) {
         guard let main = NSScreen.main else { return }
-        let dim = NSSize(width: PetView.canvas.width*size, height: PetView.canvas.height*size)
+        let dim = NSSize(width: ceil(PetView.canvas.width*size), height: ceil(PetView.canvas.height*size))
         var point = CGPoint(x: main.visibleFrame.maxX-dim.width-18, y: main.visibleFrame.minY+14)
         if !reset, let pos = prefs.string(forKey: "position") {
             let old = NSPointFromString(pos)
@@ -146,7 +149,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.setFrame(NSRect(origin: point,size: dim), display: false)
         pet.frame = NSRect(origin: .zero, size: dim)
         pet.bounds = PetView.canvas
-        pet.needsDisplay = true
+        pet.setScale(size)
         savePosition()
     }
     private func savePosition() {
@@ -247,17 +250,23 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // Exercise the actual AppKit drawing, geometry and menu without reading a
     // user's Codex state, registering a login item or opening any deep links.
-    func check() throws {
+    func check(scale: Double) throws {
+        let dim = NSSize(width: ceil(PetView.canvas.width*scale), height: ceil(PetView.canvas.height*scale))
+        panel.setContentSize(dim)
+        pet.frame = NSRect(origin: .zero, size: dim)
+        pet.bounds = PetView.canvas
+        pet.setScale(scale)
+        let suffix = scale == 1 ? "" : "-\(Int(100*scale))"
         panel.orderFrontRegardless()
         let a = PetThread(id: UUID().uuidString, title: "A")
         let b = PetThread(id: UUID().uuidString, title: "B")
         var s = Snapshot(stars: [a,b], five: 76, week: 51, available: true)
         pet.apply(s, at: 0)
         var t = 0.0
-        func sample(_ name: String, _ seconds: Double) throws {
+        func sample(_ name: String, _ seconds: Double, forced: PetFrame? = nil) throws {
             for _ in 0..<Int(seconds*120) {
                 t += 1/120.0
-                pet.tick(at: t, interactive: false)
+                pet.tick(at: t, interactive: false, sample: forced)
             }
             let rect = pet.bounds
             guard let rep = pet.bitmapImageRepForCachingDisplay(in: rect) else { throw MotionError.pixels }
@@ -267,7 +276,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             if CommandLine.arguments.count == 3 {
                 let dir = URL(fileURLWithPath: CommandLine.arguments[2])
-                try data.write(to: dir.appendingPathComponent("\(name).png"))
+                try data.write(to: dir.appendingPathComponent("\(name)\(suffix).png"))
             }
         }
         try sample("nap", 0.6)
@@ -294,6 +303,21 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pet.apply(s,at:t)
         try sample("crowded", 1.8)
         precondition(pet.interactivePoint(CGPoint(x:124, y:505)))
+        for id in [0,21] {
+            let strip = pet.bank.clips[id]
+            let k = strip.indices.min { strip[$0].top < strip[$1].top }!
+            let peak = PetFrame(clip:id, t:Double(k)/Double(strip.count), dx:0, dy:0, scale:1, thread:nil)
+            try sample("peak\(id)", 0.42, forced: peak)
+            let expected = Set(s.stars.map(\.id))
+            var reached = Set<String>()
+            for y in stride(from: 2, through: 260, by: 5) {
+                for x in stride(from: 2, through: 246, by: 5) {
+                    if let item = pet.thread(at: CGPoint(x:x,y:y)) { reached.insert(item.id) }
+                }
+            }
+            precondition(expected == reached)
+        }
+        print("PASS real AppKit size \(dim), 12 clickable stars, 2-digit badge, spin and hop peaks")
         let menu = NSMenu()
         fill(menu)
         precondition(menu.items.count >= 12)

@@ -99,6 +99,10 @@ final class PetView: NSView {
         setAccessibilityLabel("卡尔顿桌面伙伴")
     }
     required init?(coder: NSCoder) { fatalError() }
+    func setScale(_ scale: Double) {
+        layout.resize(scale)
+        needsDisplay = true
+    }
 
     func apply(_ next: Snapshot, at time: Double) {
         snapshot = next
@@ -121,7 +125,9 @@ final class PetView: NSView {
         return time < quota.until ? 11 : 0
     }
 
-    func tick(at t: Double, interactive: Bool = true) {
+    private let napPixels = NSRect(x: 25, y: 268, width: 198, height: 184)
+    private let napStars = NSRect(x: 0, y: 0, width: 248, height: 267)
+    func tick(at t: Double, interactive: Bool = true, sample: PetFrame? = nil) {
         let prior = alert
         time = t
         if interactive, let window = window {
@@ -137,20 +143,27 @@ final class PetView: NSView {
             if window.ignoresMouseEvents != pass { window.ignoresMouseEvents = pass }
         }
         animator.alert = alert
-        let f = animator.frame(at: t)
+        let f = sample ?? animator.frame(at: t)
         let pose = bank.pose(f.clip, f.t, fast: fast)
         let oldY = layout.line
         let head = Overlay.base + f.dy + Double(pose.foot)*(1-f.scale) + Double(pose.top)*f.scale
         layout.advance(head: head, at: t)
         let last = current
         current = f
-        if pose.offset != previousPose || f.dx != last?.dx || f.dy != last?.dy || f.scale != last?.scale ||
-           f.thread != last?.thread || prior != alert ||
-           (oldY != layout.line && (!stars.isEmpty || alert > 0)) || (!stars.isEmpty && t >= nextPulse) {
+        let changed = pose.offset != previousPose || f.dx != last?.dx || f.dy != last?.dy ||
+                      f.scale != last?.scale || f.thread != last?.thread
+        let header = prior != alert || (oldY != layout.line && (!stars.isEmpty || alert > 0))
+        let pulse = !stars.isEmpty && t >= nextPulse
+        if pulse { nextPulse = t + 1/30.0 - 1e-7 }
+        // All breathing frames are below the star band. Only these stable
+        // poses can use the two dirty rectangles; transitions repaint fully.
+        if f.clip == 1 && last?.clip == 1 && f.dy == 0 && last?.dy == 0 && !header {
+            if changed { setNeedsDisplay(napPixels) }
+            if pulse { setNeedsDisplay(napStars) }
+        } else if changed || header || pulse {
             needsDisplay = true
-            previousPose = pose.offset
-            nextPulse = t + 1/30.0
         }
+        previousPose = pose.offset
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -160,10 +173,14 @@ final class PetView: NSView {
         let pose = bank.pose(f.clip, f.t, fast: fast)
         let r = NSRect(x: Overlay.center+f.dx-96*f.scale, y: Overlay.base+f.dy+Double(pose.foot)*(1-f.scale),
                        width: 192*f.scale, height: 244*f.scale)
-        imageRect = r
-        picture = try? bank.image(pose, red: f.clip == 11 && quota.critical)
-        NSGraphicsContext.current?.imageInterpolation = .high
-        picture?.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        if f.clip != 1 || needsToDraw(napPixels) {
+            imageRect = r
+            picture = try? bank.image(pose, red: f.clip == 11 && quota.critical)
+            NSGraphicsContext.current?.imageInterpolation = .high
+            picture?.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        if needsToDraw(NSRect(x:0,y:453,width:248,height:67)) { drawGauges() }
+        if f.clip == 1 && !needsToDraw(napStars) { return }
         targets.removeAll(keepingCapacity: true)
         if let id = f.thread, !pose.award.isEmpty {
             let box = pose.award.applying(CGAffineTransform(a: f.scale, b: 0, c: 0, d: f.scale,
@@ -189,7 +206,6 @@ final class PetView: NSView {
                   alert == 10 || (alert == 11 && quota.critical) ? rose : gold, size: layout.font)
             if let thread = item { targets.append((box,thread)) }
         }
-        drawGauges()
     }
 
     private func drawGauges() {

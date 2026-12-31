@@ -15,10 +15,20 @@ struct Overlay {
     private(set) var line = 240.0
     private var previous: Double?
 
+    mutating func resize(_ scale: Double) {
+        let factor = max(0.65, min(1,scale))
+        font = max(13,ceil(10.1/factor))
+        target = max(30,ceil(24/factor))
+        step = target + 3
+        gap = ceil(16/factor)
+        inset = ceil(10/factor)
+    }
+    private var pitch: Double { step+4 }
+
     mutating func advance(head: Double, at time: Double) {
         let dt = max(0, time - (previous ?? time))
         let ceiling = head - 20 - gap
-        let wanted = min(240, ceiling - 10)
+        let wanted = min(233, ceiling - 10)
         if previous == nil || dt > 0.3 {
             line = wanted
         } else {
@@ -36,12 +46,12 @@ struct Overlay {
         let row = i/6
         let x = Double(i%6) - Double(min(6,count-row*6)-1)/2
         return CGPoint(x: Self.center + step*x,
-                       y: line - step*Double(row) + 0.55*x*x + sin(t*3.6 + Double(i)*1.67))
+                       y: line - pitch*Double(row) + 0.55*x*x + sin(t*3.6 + Double(i)*1.67))
     }
     func badge(_ count: Int, width: Double) -> CGRect {
         let h = ceil(font + 17)
         let w = min(Self.canvas.width-8, max(106, ceil(width)+32))
-        let upper = count == 0 ? line + 10 : line - (count > 6 ? step : 0) - 16 - inset
+        let upper = count == 0 ? line + 10 : line - (count > 6 ? pitch : 0) - 16 - inset
         return CGRect(x: Self.center-w/2, y: upper-h, width: w, height: h)
     }
     func panel(_ rows: Int) -> CGRect {
