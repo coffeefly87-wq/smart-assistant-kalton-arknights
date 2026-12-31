@@ -1,0 +1,22 @@
+name: macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [macos-port]
+    paths: ['mac/**', '.github/workflows/macos.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  universal:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Check macOS toolchain
+        run: uname -m && xcrun swiftc --version && xcodebuild -version
+      - name: Verify bundled animation resources
+        run: bash mac/prepare.sh
