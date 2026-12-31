@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   universal:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
@@ -20,5 +20,41 @@ jobs:
         run: uname -m && xcrun swiftc --version && xcodebuild -version
       - name: Verify bundled animation resources
         run: bash mac/prepare.sh
+      - name: Build the Universal app
+        run: bash mac/build.sh
       - name: Run macOS tests
         run: bash mac/test.sh
+
+      - name: Check the unpacked app on Intel
+        run: bash mac/smoke.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-release
+          path: outputs/Kalton-macOS-Universal.zip*
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mac-preview
+          path: outputs/preview/*.png
+
+  apple-silicon:
+    needs: universal
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-release
+          path: outputs
+      - name: Check the same archive on Apple silicon
+        run: bash mac/smoke.sh
+      - name: Test the packaged frames and state transitions natively
+        run: |
+          mkdir -p outputs/mac-build
+          unzip -j outputs/Kalton-macOS-Universal.zip 'Kalton.app/Contents/Resources/*.dat' -d outputs/mac-build
+          bash mac/test.sh

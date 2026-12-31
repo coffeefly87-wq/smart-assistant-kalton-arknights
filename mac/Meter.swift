@@ -176,8 +176,7 @@ private final class MeterCursor {
     // Only a completed task can produce a celebration. A tool error by itself
     // does not fail the task and a cancelled turn is deliberately silent.
     private func consume(_ line: Data) -> TimeInterval? {
-        guard line.range(of: Self.event) != nil,
-              let message = (try? JSONSerialization.jsonObject(with: line)) as? MeterObject,
+        guard let message = (try? JSONSerialization.jsonObject(with: line)) as? MeterObject,
               message["type"] as? String == "event_msg",
               let body = message["payload"] as? MeterObject,
               let kind = body["type"] as? String,

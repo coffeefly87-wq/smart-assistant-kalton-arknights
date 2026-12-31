@@ -124,6 +124,9 @@ func testMeter() throws {
     shot = meter.poll()
     precondition(shot.completed.map { $0.id } == [second, id] && shot.tasks == 0)
     precondition(meter.poll().completed.isEmpty, "each completion is delivered once")
+    let compacted = try Data(contentsOf: log)
+    try compacted.write(to: log, options: .atomic)
+    precondition(meter.poll().completed.isEmpty, "a rewritten log must not replay its old reward")
     now = base + 61
     shot = meter.poll()
     precondition(shot.five == nil && shot.week == 36)
