@@ -20,3 +20,5 @@ jobs:
         run: uname -m && xcrun swiftc --version && xcodebuild -version
       - name: Verify bundled animation resources
         run: bash mac/prepare.sh
+      - name: Run macOS tests
+        run: bash mac/test.sh
